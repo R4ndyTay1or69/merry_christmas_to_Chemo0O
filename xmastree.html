@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Merry Christmas To Chemo0O</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Parisienne&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #020205;
+            background-image: radial-gradient(ellipse at center, #1b2735 0%, #090a0f 100%);
+            font-family: 'Arial', sans-serif;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .overlay-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            pointer-events: none;
+            z-index: 10;
+            width: 100%;
+        }
+
+        /* 名字：优雅的手写体 */
+        h1 {
+            color: #fff;
+            font-size: 5rem; /* 加大字体 */
+            margin: 0;
+            font-family: 'Parisienne', cursive; /* 艺术字体 */
+            text-shadow: 0 0 10px #ff00de, 0 0 20px #ff00de, 0 0 40px #ff00de;
+            animation: titlePulse 3s infinite alternate;
+            line-height: 1.2;
+        }
+
+        /* 祝福语：节日风格字体 */
+        p.subtitle {
+            color: #e0e0e0;
+            font-size: 2rem;
+            margin-top: 15px;
+            font-family: 'Mountains of Christmas', serif; /* 艺术字体 */
+            letter-spacing: 2px;
+            text-shadow: 0 0 5px #fff;
+            opacity: 0.9;
+            font-weight: 700;
+        }
+
+        @keyframes titlePulse {
+            0% { text-shadow: 0 0 10px #ff00de, 0 0 20px #ff00de; transform: scale(1); }
+            100% { text-shadow: 0 0 20px #ff00de, 0 0 40px #ff00de, 0 0 80px #ff00de; transform: scale(1.05); }
+        }
+
+        @media (max-width: 768px) {
+            h1 { font-size: 3rem; }
+            p.subtitle { font-size: 1.5rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="overlay-container">
+        <h1>To Chemo0O</h1>
+        <p class="subtitle">MERRY CHRISTMAS</p>
+    </div>
+
+    <canvas id="scene"></canvas>
+
+    <script>
+        const canvas = document.getElementById('scene');
+        const ctx = canvas.getContext('2d');
+
+        let width, height;
+        let particles = [];
+        let snowParticles = [];
+        
+        const CONFIG = {
+            leafCount: 1500,     // 外部轮廓粒子
+            fillerCount: 800,    // 内部填充粒子（让树看起来实心）
+            ornamentCount: 150,  // 装饰彩球
+            snowCount: 200,
+            treeHeight: 0.75,
+            spinSpeed: 0.005,
+            // 树叶颜色：多种绿色混合
+            leafColors: ['#0f0', '#00ff00', '#33cc33', '#66ff66', '#ccffcc'],
+            // 装饰球颜色：红金蓝
+            ornamentColors: ['#FF0000', '#FFD700', '#00FFFF', '#FF1493', '#FFFFFF']
+        };
+
+        let rotationAngle = 0;
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+        
+        window.addEventListener('resize', resize);
+        resize();
+
+        // --- 粒子系统 ---
+
+        // 基础粒子类
+        class BaseParticle {
+            constructor() {
+                this.x = 0; this.y = 0; this.z = 0;
+                this.alpha = 1;
+            }
+            project(rotY) {
+                let cos = Math.cos(rotY);
+                let sin = Math.sin(rotY);
+                let rx = this.x * cos - this.z * sin;
+                let rz = this.z * cos + this.x * sin;
+                let perspective = 400 / (400 + rz + 400); 
+                return {
+                    x: width / 2 + rx * perspective,
+                    y: height / 2 + this.y * perspective,
+                    scale: perspective,
+                    rz: rz
+                };
+            }
+        }
+
+        // 1. 树叶/填充粒子
+        class TreeParticle extends BaseParticle {
+            constructor(type, progress) {
+                super();
+                this.type = type; // 'leaf' 或 'filler'
+                
+                // 树的形状计算
+                this.angle = progress * Math.PI * 40; // 螺旋角度
+                let maxR = width * 0.3 * progress;     //当前高度的最大半径
+                if (isNaN(maxR)) maxR = 10;
+
+                this.y = (progress * height * CONFIG.treeHeight) - (height * CONFIG.treeHeight / 2) + height * 0.1;
+
+                if (type === 'leaf') {
+                    // 外层轮廓：紧贴螺旋线
+                    this.radius = maxR + (Math.random() - 0.5) * 10;
+                    this.size = Math.random() * 2 + 1;
+                    this.color = CONFIG.leafColors[Math.floor(Math.random() * CONFIG.leafColors.length)];
+                } else {
+                    // 内部填充：随机分布在圆锥体内
+                    this.radius = Math.random() * maxR; // 半径随机，填充内部
+                    this.angle = Math.random() * Math.PI * 2; // 角度随机
+                    this.size = Math.random() * 3 + 1; // 填充物稍微大一点，营造厚重感
+                    // 内部颜色偏暗一点的绿
+                    this.color = '#006400'; 
+                }
+
+                this.x = this.radius * Math.cos(this.angle);
+                this.z = this.radius * Math.sin(this.angle);
+                
+                this.alpha = Math.random() * 0.6 + 0.4;
+            }
+
+            draw(rotY) {
+                let p = this.project(rotY);
+                if (p.scale > 0) {
+                    ctx.globalAlpha = this.alpha;
+                    ctx.fillStyle = this.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, this.size * p.scale, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        // 2. 装饰彩球粒子（更大、更亮）
+        class Ornament extends BaseParticle {
+            constructor(progress) {
+                super();
+                this.angle = progress * Math.PI * 40; 
+                let maxR = width * 0.3 * progress;
+                
+                // 装饰物挂在树梢（最外层）
+                this.radius = maxR + 5; 
+                this.y = (progress * height * CONFIG.treeHeight) - (height * CONFIG.treeHeight / 2) + height * 0.1;
+                
+                this.x = this.radius * Math.cos(this.angle);
+                this.z = this.radius * Math.sin(this.angle);
+                
+                this.size = Math.random() * 3 + 3; // 比如树叶大很多
+                this.color = CONFIG.ornamentColors[Math.floor(Math.random() * CONFIG.ornamentColors.length)];
+                this.flashSpeed = 0.02;
+            }
+
+            draw(rotY) {
+                let p = this.project(rotY);
+                if (p.scale > 0) {
+                    // 闪烁效果
+                    this.alpha += this.flashSpeed;
+                    if (this.alpha > 1) { this.alpha = 1; this.flashSpeed *= -1; }
+                    if (this.alpha < 0.5) { this.alpha = 0.5; this.flashSpeed *= -1; }
+
+                    ctx.globalAlpha = this.alpha;
+                    ctx.fillStyle = this.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, this.size * p.scale, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // 给装饰球加个简单的高光点
+                    ctx.fillStyle = "rgba(255,255,255,0.8)";
+                    ctx.beginPath();
+                    ctx.arc(p.x - 1, p.y - 1, this.size * p.scale * 0.3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        // 3. 雪花
+        class SnowParticle {
+            constructor() {
+                this.reset();
+            }
+            reset() {
+                this.x = Math.random() * width;
+                this.y = Math.random() * -height;
+                this.z = Math.random() * 0.8 + 0.2;
+                this.size = Math.random() * 2 + 0.5;
+                this.speed = Math.random() * 1 + 0.5;
+            }
+            update() {
+                this.y += this.speed;
+                if (this.y > height) this.reset();
+            }
+            draw() {
+                ctx.globalAlpha = this.z * 0.7;
+                ctx.fillStyle = "#ffffff";
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function init() {
+            particles = [];
+            snowParticles = [];
+            
+            if (!width || !height) resize();
+
+            // 生成树叶（外壳）
+            for (let i = 0; i < CONFIG.leafCount; i++) {
+                particles.push(new TreeParticle('leaf', i / CONFIG.leafCount));
+            }
+            // 生成填充物（内部）
+            for (let i = 0; i < CONFIG.fillerCount; i++) {
+                particles.push(new TreeParticle('filler', i / CONFIG.fillerCount));
+            }
+            // 生成装饰球
+            for (let i = 0; i < CONFIG.ornamentCount; i++) {
+                particles.push(new Ornament(i / CONFIG.ornamentCount));
+            }
+            // 生成雪花
+            for (let i = 0; i < CONFIG.snowCount; i++) {
+                snowParticles.push(new SnowParticle());
+            }
+        }
+
+        function drawStar(rotY) {
+            let topY = -(height * CONFIG.treeHeight / 2) + height * 0.1 - 20;
+            let perspective = 400 / (400 + 0 + 400);
+            let screenX = width / 2;
+            let screenY = height / 2 + topY * perspective;
+
+            ctx.save();
+            ctx.translate(screenX, screenY);
+            
+            ctx.shadowBlur = 15; // 星星可以稍微保留一点阴影，因为只有一个
+            ctx.shadowColor = "#FFD700";
+            ctx.fillStyle = "#FFF";
+            
+            // 星星主体
+            ctx.beginPath();
+            ctx.moveTo(0, -15);
+            ctx.lineTo(5, 0);
+            ctx.lineTo(0, 15);
+            ctx.lineTo(-5, 0);
+            ctx.fill();
+            
+            // 星星光芒
+            ctx.beginPath();
+            ctx.moveTo(-20, 0);
+            ctx.lineTo(20, 0);
+            ctx.strokeStyle = "#FFD700";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.moveTo(0, -20);
+            ctx.lineTo(0, 20);
+            ctx.strokeStyle = "#FFD700";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function animate() {
+            // 清空画布 (为了不闪屏，使用 clearRect)
+            ctx.clearRect(0, 0, width, height);
+            
+            ctx.shadowBlur = 0;
+            ctx.globalCompositeOperation = "source-over";
+
+            rotationAngle += CONFIG.spinSpeed;
+
+            // 绘制雪花
+            snowParticles.forEach(snow => {
+                snow.update();
+                snow.draw();
+            });
+
+            // 将所有树粒子按 Z 轴深度排序，保证遮挡关系正确
+            // 这一点对于“实心树”非常重要，否则背面的粒子会画在前面
+            particles.sort((a, b) => {
+                // 计算当前旋转后的 Z 坐标
+                let pA = a.project(rotationAngle);
+                let pB = b.project(rotationAngle);
+                return pB.rz - pA.rz; // 远的先画
+            });
+
+            // 绘制树粒子
+            particles.forEach(p => p.draw(rotationAngle));
+            
+            // 绘制星星
+            drawStar(rotationAngle);
+
+            requestAnimationFrame(animate);
+        }
+
+        init();
+        animate();
+
+    </script>
+</body>
+</html>
